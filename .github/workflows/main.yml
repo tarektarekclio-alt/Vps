@@ -1,0 +1,43 @@
+name: VPS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  secure-vps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+    - name: Install & Configure SSH
+      run: |
+        sudo apt update -y
+        sudo apt install -y openssh-server
+        sudo systemctl enable ssh
+        sudo systemctl start ssh
+        sudo useradd -m vpsuser
+        sudo mkdir -p /home/vpsuser/.ssh
+        echo "${{ secrets.VPS_SSH_KEY }}" | sudo tee /home/vpsuser/.ssh/authorized_keys
+        sudo chown -R vpsuser:vpsuser /home/vpsuser/.ssh
+        sudo chmod 700 /home/vpsuser/.ssh
+        sudo chmod 600 /home/vpsuser/.ssh/authorized_keys
+
+    - name: Install Tailscale
+      run: |
+        curl -fsSL https://tailscale.com/install.sh | sh
+        sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --accept-routes
+        tsIP=$(tailscale ip -4 | head -n 1)
+        echo "TAILSCALE_IP=$tsIP" >> $GITHUB_ENV
+
+    - name: Verify SSH Access
+      run: |
+        echo "VPS Ready"
+        echo "SSH user: vpsuser"
+        echo "Tailscale IP: ${{ env.TAILSCALE_IP }}"
+
+    - name: Keep VPS Alive
+      run: |
+        while true; do
+          echo "[$(date)] VPS running..."
+          sleep 300
+        done
